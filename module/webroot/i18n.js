@@ -139,7 +139,10 @@ const backendErrors={
   'cannot save media card setting':'errMediaCardSave'
 };
 const STORAGE_KEY='glassmic.language';
-function initialLanguage() { return 'en'; }
+function initialLanguage() {
+  try {const saved=localStorage.getItem(STORAGE_KEY);if(saved in messages)return saved;} catch {}
+  return (navigator.languages?.[0]||navigator.language||'zh').toLowerCase().startsWith('zh')?'zh':'en';
+}
 let language=initialLanguage();
 export const currentLanguage=()=>language;
 export function t(key,args={}) {
@@ -171,7 +174,8 @@ export function applyTranslations() {
   });
 }
 export function setLanguage(next) {
-  language='en';
-  try {localStorage.setItem(STORAGE_KEY,'en');} catch {}
+  if(!(next in messages))return;
+  language=next;
+  try {localStorage.setItem(STORAGE_KEY,next);} catch {}
   applyTranslations();
 }
