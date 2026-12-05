@@ -38,9 +38,9 @@ jobs:
       - name: Verify English module metadata
         shell: pwsh
         run: |
-          $prop = Get-Content module\module.prop -Raw
-          if ($prop -notmatch '(?m)^version=0\.1\.0\.10$') { throw "Unexpected module version" }
-          if ($prop -notmatch '(?m)^versionCode=12$') { throw "Unexpected version code" }
+          $prop = Get-Content module\module.prop | ForEach-Object { $_.Trim() }
+          if ($prop -notcontains 'version=0.1.0.10') { throw "Unexpected module version" }
+          if ($prop -notcontains 'versionCode=12') { throw "Unexpected version code" }
       - name: Upload installable ZIP and checksum
         uses: actions/upload-artifact@v4
         with:
