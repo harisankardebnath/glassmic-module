@@ -1,0 +1,50 @@
+name: Build GlassMic 0.1.0.10 (ARM64)
+on:
+  push:
+    branches:
+      - build/glassmic-0.1.0.10-english
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install Android build packages
+        shell: pwsh
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;26.1.10909125"
+      - name: Build ARM64 module
+        shell: pwsh
+        run: |
+          .\scripts\build.ps1 -Sdk "$env:ANDROID_SDK_ROOT" -Ndk "26.1.10909125" -Java "$env:JAVA_HOME"
+      - name: Verify English module metadata
+        shell: pwsh
+        run: |
+          $prop = Get-Content module\module.prop -Raw
+          if ($prop -notmatch '(?m)^version=0\.1\.0\.10$') { throw "Unexpected module version" }
+          if ($prop -notmatch '(?m)^versionCode=12$') { throw "Unexpected version code" }
+      - name: Upload installable ZIP and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: glassmic-0.1.0.10-arm64
+          path: |
+            dist/glassmic-0.1.0.10-arm64.zip
+            dist/glassmic-0.1.0.10-arm64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
