@@ -1,0 +1,65 @@
+name: Build GlassMic 0.1.0.11 ARM64
+on:
+  push:
+    branches:
+      - build/glassmic-0.1.0.11-arm64
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact 0.1.0.11 source
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android build packages
+        shell: pwsh
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;26.1.10909125"
+      - name: Build ARM64 module from source
+        shell: pwsh
+        run: .\scripts\build.ps1 -Sdk "$env:ANDROID_SDK_ROOT" -Ndk "26.1.10909125" -Java "$env:JAVA_HOME"
+      - name: Verify module version and flashable ZIP contents
+        shell: pwsh
+        run: |
+          $prop = Get-Content module\module.prop | ForEach-Object { $_.Trim() }
+          if ($prop -notcontains 'version=0.1.0.11') { throw "Wrong module version" }
+          if ($prop -notcontains 'versionCode=13') { throw "Wrong version code" }
+          $zip = "dist/glassmic-0.1.0.11-arm64.zip"
+          if (!(Test-Path $zip)) { throw "Flashable ZIP missing" }
+          @'
+          import zipfile
+          p="dist/glassmic-0.1.0.11-arm64.zip"
+          with zipfile.ZipFile(p) as z:
+              names=set(z.namelist())
+              required={"module.prop","customize.sh","service.sh","zygisk/arm64-v8a.so","lib/arm64-v8a.so","bin/glassmicd","bin/glassmicctl"}
+              missing=required-names
+              if missing: raise SystemExit("Missing module files: "+", ".join(sorted(missing)))
+              bad=z.testzip()
+              if bad: raise SystemExit("ZIP CRC failure: "+bad)
+          print("ZIP structure and CRC verified")
+          '@ | Set-Content verify_zip.py
+          python verify_zip.py
+      - name: Upload flashable ZIP and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: glassmic-0.1.0.11-arm64-flashable
+          path: |
+            dist/glassmic-0.1.0.11-arm64.zip
+            dist/glassmic-0.1.0.11-arm64.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
